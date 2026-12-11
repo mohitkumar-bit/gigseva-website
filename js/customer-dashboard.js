@@ -560,24 +560,13 @@ document.addEventListener("DOMContentLoaded", () => {
         const form = document.getElementById("dashVerifyForm");
         if (!form) return;
 
-        const aadhaarInput = document.getElementById("verifyAadhaarNumber");
         const startBtn = document.getElementById("verifyStartDigilockerBtn");
         const reopenBtn = document.getElementById("verifyOpenDigilockerAgain");
         const restartBtn = document.getElementById("verifyRestartDigilocker");
         const submitBtn = document.getElementById("dashVerifySubmit");
 
-        aadhaarInput?.addEventListener("input", () => {
-            if (!aadhaarInput) return;
-            aadhaarInput.value = aadhaarInput.value.replace(/\D/g, "").slice(0, 12);
-        });
-
         startBtn?.addEventListener("click", async () => {
             setVerifyError("");
-            const aadhaar = aadhaarInput?.value?.trim() || "";
-            if (aadhaar && !/^\d{12}$/.test(aadhaar)) {
-                setVerifyError("Enter a valid 12-digit Aadhaar number, or leave it blank.");
-                return;
-            }
 
             const label = startBtn.querySelector("span");
             const prev = label?.textContent || "Continue with DigiLocker";
@@ -585,8 +574,9 @@ document.addEventListener("DOMContentLoaded", () => {
             if (label) label.textContent = "Starting...";
 
             try {
+                // No Aadhaar input — DigiLocker returns masked Aadhaar + KYC details after consent.
+                // Account mobile is sent by the backend when available to pick sign-in vs sign-up.
                 const result = await AuthApi.startDigilockerVerification({
-                    aadhaar_number: aadhaar || undefined,
                     redirect_url: digilockerRedirectUrl(),
                 });
                 showDigilockerStep({
