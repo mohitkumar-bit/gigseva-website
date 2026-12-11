@@ -238,20 +238,36 @@ const AuthApi = {
     return apiRequest('/verification/eligibility', { auth: true });
   },
 
-  async sendAadhaarOtp(aadhaarNumber) {
-    return apiRequest('/verification/aadhaar/send-otp', {
+  async startDigilockerVerification({ aadhaar_number, mobile_number, redirect_url } = {}) {
+    const body = {};
+    if (aadhaar_number) body.aadhaar_number = aadhaar_number;
+    if (mobile_number) body.mobile_number = mobile_number;
+    if (redirect_url) body.redirect_url = redirect_url;
+    return apiRequest('/verification/aadhaar/start', {
       method: 'POST',
-      body: { aadhaar_number: aadhaarNumber },
+      body,
       auth: true,
     });
   },
 
-  async verifyAadhaarAndSubmit({ aadhaar_number, otp }) {
-    return apiRequest('/verification/aadhaar/verify', {
+  async completeDigilockerVerification({ verification_id } = {}) {
+    const body = {};
+    if (verification_id) body.verification_id = verification_id;
+    return apiRequest('/verification/aadhaar/complete', {
       method: 'POST',
-      body: { aadhaar_number, otp },
+      body,
       auth: true,
     });
+  },
+
+  /** @deprecated Use startDigilockerVerification */
+  async sendAadhaarOtp(aadhaarNumber) {
+    return this.startDigilockerVerification({ aadhaar_number: aadhaarNumber });
+  },
+
+  /** @deprecated Use completeDigilockerVerification */
+  async verifyAadhaarAndSubmit() {
+    return this.completeDigilockerVerification();
   },
 
   async createAddonOrder(kind) {
@@ -409,13 +425,6 @@ function escapeHtml(str) {
 }
 
 function renderAuthNav() {
-  // TEMP DISABLED: no Login button or account menu in the header. Delete this block to restore.
-  document.querySelectorAll('#navAuthDesktop, #navAuthMobile').forEach((el) => {
-    el.innerHTML = '';
-  });
-  return;
-  // eslint-disable-next-line no-unreachable
-
   const user = AuthStore.getUser();
   const desktop = document.getElementById('navAuthDesktop');
   const mobile = document.getElementById('navAuthMobile');

@@ -1,8 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <!-- TEMP DISABLED: account dashboard sends visitors to the home page. Remove this line to restore it. -->
-    <script>window.location.replace('index.html');</script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>GIG Seva - My Account</title>
@@ -25,8 +23,6 @@
 <body>
     <div id="header"></div>
 
-    <!-- TEMP DISABLED: account dashboard (dashboard, subscription, profile). Remove the <template> wrapper and restore the scripts below to bring it back. -->
-    <template id="dashboardDisabled">
 
     <div class="account-page">
 
@@ -874,40 +870,41 @@
 
                 <form id="dashVerifyForm" class="verify-form" hidden>
                     <div class="verify-step" id="verifyStepAadhaar">
-                        <label class="verify-field-label" for="verifyAadhaarNumber">Aadhaar number</label>
+                        <p class="verify-otp-hint">
+                            Verify with DigiLocker. Optionally enter your Aadhaar number to speed up sign-in.
+                        </p>
+                        <label class="verify-field-label" for="verifyAadhaarNumber">Aadhaar number (optional)</label>
                         <input
                             type="text"
                             id="verifyAadhaarNumber"
                             class="verify-input"
                             inputmode="numeric"
                             maxlength="12"
-                            placeholder="Enter 12-digit Aadhaar number"
+                            placeholder="12-digit Aadhaar (optional)"
                             autocomplete="off"
                         >
-                        <button type="button" class="verify-secondary-btn" id="verifySendOtpBtn">
-                            <span>Send OTP</span>
+                        <button type="button" class="verify-submit-btn" id="verifyStartDigilockerBtn">
+                            <span>Continue with DigiLocker</span>
+                            <i class="fa-solid fa-arrow-up-right-from-square"></i>
                         </button>
                     </div>
 
-                    <div class="verify-step" id="verifyStepOtp" hidden>
-                        <p class="verify-otp-hint" id="verifyOtpHint">OTP sent to your Aadhaar-linked mobile number.</p>
-                        <label class="verify-field-label" for="verifyOtp">Enter OTP</label>
-                        <input
-                            type="text"
-                            id="verifyOtp"
-                            class="verify-input"
-                            inputmode="numeric"
-                            maxlength="6"
-                            placeholder="6-digit OTP"
-                            autocomplete="one-time-code"
-                        >
+                    <div class="verify-step" id="verifyStepDigilocker" hidden>
+                        <p class="verify-otp-hint" id="verifyDigilockerHint">
+                            Complete DigiLocker consent in the opened window, then return here.
+                        </p>
                         <div class="verify-form-actions">
-                            <button type="button" class="verify-link-btn" id="verifyChangeAadhaar">Change Aadhaar number</button>
-                            <button type="submit" class="verify-submit-btn" id="dashVerifySubmit">
-                                <span>Verify &amp; submit for approval</span>
-                                <i class="fa-solid fa-arrow-right"></i>
+                            <button type="button" class="verify-link-btn" id="verifyOpenDigilockerAgain">
+                                Re-open DigiLocker
+                            </button>
+                            <button type="button" class="verify-submit-btn" id="dashVerifySubmit">
+                                <span>I finished — check status</span>
+                                <i class="fa-solid fa-check"></i>
                             </button>
                         </div>
+                        <button type="button" class="verify-link-btn" id="verifyRestartDigilocker" style="margin-top:10px">
+                            Start over
+                        </button>
                     </div>
 
                     <p id="dashVerifyError" class="auth-error" hidden></p>
@@ -1007,14 +1004,11 @@
     </div>
 
 
-    </template>
 
     <div id="footer"></div>
-<!-- TEMP DISABLED
 <script src="js/auth.js"></script>
 <script src="js/promo-upload.js"></script>
 <script src="js/customer-dashboard.js"></script>
 <script src="js/main.js"></script>
--->
 </body>
 </html>

@@ -319,6 +319,7 @@ document.addEventListener("DOMContentLoaded", () => {
         modal.hidden = true;
         document.body.style.overflow = "";
         setVerifyError("");
+        clearDigilockerPoll();
     }
 
     function bindVerifyModal() {
@@ -440,27 +441,119 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     }
 
+    let digilockerAuthorizeUrl = null;
+    let digilockerVerificationId = null;
+    let digilockerPollTimer = null;
+
+    function clearDigilockerPoll() {
+        if (digilockerPollTimer) {
+            clearInterval(digilockerPollTimer);
+            digilockerPollTimer = null;
+        }
+    }
+
     function resetVerificationForm() {
+        clearDigilockerPoll();
+        digilockerAuthorizeUrl = null;
+        digilockerVerificationId = null;
         const form = document.getElementById("dashVerifyForm");
         form?.reset();
         const stepAadhaar = document.getElementById("verifyStepAadhaar");
-        const stepOtp = document.getElementById("verifyStepOtp");
+        const stepDigilocker = document.getElementById("verifyStepDigilocker");
         if (stepAadhaar) stepAadhaar.hidden = false;
-        if (stepOtp) stepOtp.hidden = true;
-        const hint = document.getElementById("verifyOtpHint");
-        if (hint) hint.textContent = "OTP sent to your Aadhaar-linked mobile number.";
+        if (stepDigilocker) stepDigilocker.hidden = true;
+        const hint = document.getElementById("verifyDigilockerHint");
+        if (hint) {
+            hint.textContent = "Complete DigiLocker consent in the opened window, then return here.";
+        }
     }
 
-    function showVerifyOtpStep(maskedAadhaar) {
+    function showDigilockerStep({ authorizeUrl, verificationId }) {
+        digilockerAuthorizeUrl = authorizeUrl || digilockerAuthorizeUrl;
+        digilockerVerificationId = verificationId || digilockerVerificationId;
         const stepAadhaar = document.getElementById("verifyStepAadhaar");
-        const stepOtp = document.getElementById("verifyStepOtp");
-        const hint = document.getElementById("verifyOtpHint");
+        const stepDigilocker = document.getElementById("verifyStepDigilocker");
         if (stepAadhaar) stepAadhaar.hidden = true;
-        if (stepOtp) stepOtp.hidden = false;
-        if (hint && maskedAadhaar) {
-            hint.textContent = `OTP sent for Aadhaar ${maskedAadhaar}. Enter the code from your mobile.`;
+        if (stepDigilocker) stepDigilocker.hidden = false;
+        const hint = document.getElementById("verifyDigilockerHint");
+        if (hint) {
+            hint.textContent =
+                "Complete DigiLocker consent in the opened window, then return here and tap “I finished”.";
         }
-        document.getElementById("verifyOtp")?.focus();
+    }
+
+    function openDigilockerWindow(url) {
+        if (!url) return;
+        window.open(url, "_blank", "noopener,noreferrer");
+    }
+
+    async function finishDigilockerVerification({ silentAwaiting = false } = {}) {
+        setVerifyError("");
+        const submitBtn = document.getElementById("dashVerifySubmit");
+        const label = submitBtn?.querySelector("span");
+        const prev = label ? label.textContent : "";
+        if (submitBtn) submitBtn.disabled = true;
+        if (label) label.textContent = "Checking...";
+
+        try {
+            const result = await AuthApi.completeDigilockerVerification({
+                verification_id: digilockerVerificationId || undefined,
+            });
+
+            if (result.stage === "AWAITING_CONSENT") {
+                if (result.authorizeUrl) digilockerAuthorizeUrl = result.authorizeUrl;
+                if (!silentAwaiting) {
+                    setVerifyError(
+                        "DigiLocker consent is not finished yet. Complete it in the DigiLocker window, then try again."
+                    );
+                }
+                return { awaiting: true };
+            }
+
+            clearDigilockerPoll();
+            resetVerificationForm();
+            renderVerificationUI({
+                verification: result.verification || {
+                    isVerified: false,
+                    status: "pending",
+                    canSubmit: false,
+                },
+                message:
+                    result.message ||
+                    "Aadhaar verified via DigiLocker. Waiting for admin approval.",
+            });
+            closeVerifyModal();
+
+            const user = await AuthApi.getProfile();
+            fillUser(user);
+            if (typeof renderAuthNav === "function") renderAuthNav();
+            return { done: true };
+        } catch (err) {
+            if (!silentAwaiting) {
+                setVerifyError(err.message || "Could not verify Aadhaar");
+            }
+            return { error: true };
+        } finally {
+            if (submitBtn) submitBtn.disabled = false;
+            if (label) label.textContent = prev || "I finished — check status";
+        }
+    }
+
+    function startDigilockerPolling() {
+        clearDigilockerPoll();
+        digilockerPollTimer = setInterval(() => {
+            finishDigilockerVerification({ silentAwaiting: true }).then((result) => {
+                if (result?.done) clearDigilockerPoll();
+            });
+        }, 4000);
+    }
+
+    function digilockerRedirectUrl() {
+        const url = new URL(window.location.href);
+        url.searchParams.set("digilocker", "done");
+        return url.toString().startsWith("https://")
+            ? url.toString()
+            : "https://gigseva.com/dashboard.html?digilocker=done";
     }
 
     function bindVerificationForm() {
@@ -468,101 +561,94 @@ document.addEventListener("DOMContentLoaded", () => {
         if (!form) return;
 
         const aadhaarInput = document.getElementById("verifyAadhaarNumber");
-        const otpInput = document.getElementById("verifyOtp");
-        const sendOtpBtn = document.getElementById("verifySendOtpBtn");
-        const changeAadhaarBtn = document.getElementById("verifyChangeAadhaar");
+        const startBtn = document.getElementById("verifyStartDigilockerBtn");
+        const reopenBtn = document.getElementById("verifyOpenDigilockerAgain");
+        const restartBtn = document.getElementById("verifyRestartDigilocker");
+        const submitBtn = document.getElementById("dashVerifySubmit");
 
         aadhaarInput?.addEventListener("input", () => {
             if (!aadhaarInput) return;
             aadhaarInput.value = aadhaarInput.value.replace(/\D/g, "").slice(0, 12);
         });
 
-        otpInput?.addEventListener("input", () => {
-            if (!otpInput) return;
-            otpInput.value = otpInput.value.replace(/\D/g, "").slice(0, 6);
-        });
-
-        sendOtpBtn?.addEventListener("click", async () => {
+        startBtn?.addEventListener("click", async () => {
             setVerifyError("");
             const aadhaar = aadhaarInput?.value?.trim() || "";
-            if (!/^\d{12}$/.test(aadhaar)) {
-                setVerifyError("Enter a valid 12-digit Aadhaar number.");
+            if (aadhaar && !/^\d{12}$/.test(aadhaar)) {
+                setVerifyError("Enter a valid 12-digit Aadhaar number, or leave it blank.");
                 return;
             }
 
-            const label = sendOtpBtn.querySelector("span");
-            const prev = label?.textContent || "Send OTP";
-            sendOtpBtn.disabled = true;
-            if (label) label.textContent = "Sending...";
+            const label = startBtn.querySelector("span");
+            const prev = label?.textContent || "Continue with DigiLocker";
+            startBtn.disabled = true;
+            if (label) label.textContent = "Starting...";
 
             try {
-                const result = await AuthApi.sendAadhaarOtp(aadhaar);
-                showVerifyOtpStep(result.maskedAadhaar);
+                const result = await AuthApi.startDigilockerVerification({
+                    aadhaar_number: aadhaar || undefined,
+                    redirect_url: digilockerRedirectUrl(),
+                });
+                showDigilockerStep({
+                    authorizeUrl: result.authorizeUrl,
+                    verificationId: result.verificationId,
+                });
+                openDigilockerWindow(result.authorizeUrl);
+                startDigilockerPolling();
             } catch (err) {
-                setVerifyError(err.message || "Could not send OTP");
+                setVerifyError(err.message || "Could not start DigiLocker");
             } finally {
-                sendOtpBtn.disabled = false;
+                startBtn.disabled = false;
                 if (label) label.textContent = prev;
             }
         });
 
-        changeAadhaarBtn?.addEventListener("click", () => {
+        reopenBtn?.addEventListener("click", () => {
             setVerifyError("");
-            const stepAadhaar = document.getElementById("verifyStepAadhaar");
-            const stepOtp = document.getElementById("verifyStepOtp");
-            if (stepAadhaar) stepAadhaar.hidden = false;
-            if (stepOtp) stepOtp.hidden = true;
-            if (otpInput) otpInput.value = "";
+            if (!digilockerAuthorizeUrl) {
+                setVerifyError("DigiLocker link expired. Start over.");
+                return;
+            }
+            openDigilockerWindow(digilockerAuthorizeUrl);
+        });
+
+        restartBtn?.addEventListener("click", () => {
+            setVerifyError("");
+            resetVerificationForm();
+        });
+
+        submitBtn?.addEventListener("click", async (e) => {
+            e.preventDefault();
+            await finishDigilockerVerification();
         });
 
         form.addEventListener("submit", async (e) => {
             e.preventDefault();
-            setVerifyError("");
-
-            const aadhaar = aadhaarInput?.value?.trim() || "";
-            const otp = otpInput?.value?.trim() || "";
-
-            if (!/^\d{12}$/.test(aadhaar)) {
-                setVerifyError("Enter a valid 12-digit Aadhaar number.");
-                return;
-            }
-            if (!/^\d{6}$/.test(otp)) {
-                setVerifyError("Enter the 6-digit OTP.");
-                return;
-            }
-
-            const submitBtn = document.getElementById("dashVerifySubmit");
-            const label = submitBtn?.querySelector("span");
-            const prev = label ? label.textContent : "";
-            if (submitBtn) submitBtn.disabled = true;
-            if (label) label.textContent = "Verifying...";
-
-            try {
-                const result = await AuthApi.verifyAadhaarAndSubmit({
-                    aadhaar_number: aadhaar,
-                    otp,
-                });
-                resetVerificationForm();
-                renderVerificationUI({
-                    verification: result.verification || {
-                        isVerified: false,
-                        status: "pending",
-                        canSubmit: false,
-                    },
-                    message: result.message || "Aadhaar verified. Waiting for admin approval.",
-                });
-                closeVerifyModal();
-
-                const user = await AuthApi.getProfile();
-                fillUser(user);
-                if (typeof renderAuthNav === "function") renderAuthNav();
-            } catch (err) {
-                setVerifyError(err.message || "Could not verify Aadhaar");
-            } finally {
-                if (submitBtn) submitBtn.disabled = false;
-                if (label) label.textContent = prev || "Verify & submit for approval";
-            }
+            await finishDigilockerVerification();
         });
+    }
+
+    function handleDigilockerReturn() {
+        try {
+            const params = new URLSearchParams(window.location.search);
+            if (params.get("digilocker") !== "done") return;
+            openVerifyModal();
+            showDigilockerStep({});
+            const hint = document.getElementById("verifyDigilockerHint");
+            if (hint) {
+                hint.textContent = "Welcome back. Checking DigiLocker status…";
+            }
+            finishDigilockerVerification().finally(() => {
+                params.delete("digilocker");
+                const clean =
+                    window.location.pathname +
+                    (params.toString() ? `?${params}` : "") +
+                    window.location.hash;
+                window.history.replaceState({}, "", clean);
+            });
+        } catch (_) {
+            /* ignore */
+        }
     }
 
     async function loadBusinessVerification(user) {
@@ -688,6 +774,7 @@ document.addEventListener("DOMContentLoaded", () => {
     fillUser(AuthStore.getUser());
     bindVerificationForm();
     bindVerifyModal();
+    handleDigilockerReturn();
 
     async function refreshDashboard() {
         try {
