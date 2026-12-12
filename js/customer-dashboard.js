@@ -207,7 +207,7 @@ document.addEventListener("DOMContentLoaded", () => {
         });
 
         if (isPaidPlan) {
-            const price = plan === "business" ? "₹999" : "₹199";
+            const price = plan === "business" ? "₹1199" : "₹249";
             const priceLabel = plan === "business" ? "/ 6 months" : "/ month";
             const validity = plan === "business" ? "6 Months" : "1 Month";
             setText("dashSubBadge", status || "Active");
