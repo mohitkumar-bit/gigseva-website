@@ -1667,6 +1667,19 @@ img {
   font-size: 14px;
   line-height: 1.5;
 }
+.verify-upgrade-points {
+  margin: 0;
+  padding: 0 0 0 1.15rem;
+  color: #334155;
+  font-size: 14px;
+  line-height: 1.5;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.verify-upgrade-points li {
+  padding-left: 2px;
+}
 .verify-upgrade .verify-submit-btn {
   width: 100%;
   max-width: none;
@@ -1896,6 +1909,10 @@ img {
   font-size: 13px;
   color: #64748B;
   line-height: 1.45;
+}
+.plans-shop-note--warning {
+  color: #DC2626;
+  font-weight: 600;
 }
 .plans-shop-grid {
   display: grid;
